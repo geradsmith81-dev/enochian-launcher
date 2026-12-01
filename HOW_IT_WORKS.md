@@ -60,7 +60,13 @@ a **.csv** table. Each occasion is a one-minute event at its exact JPL time.
 
 ### 6. Enochian script
 The **Enochian script** switch at the top of the sidebar spells the screen in Dee's Enochian letters (his table of
-6 May 1583), the same as in The Foul-Mouthed Oracle. The words stay English underneath. Digits, symbols and the
+6 May 1583). The words stay English underneath. Digits, symbols and the
 switch itself stay readable. Font: Oracle Enochian (CC BY-SA 4.0, drawings by Лорд Алекс, Wikimedia Commons).
+
+### 7. The (i) buttons
+The small **(i)** buttons beside each part of the screen explain Dee's terms and each angelic name shown, once per
+page; the whole glossary is on the About page. Every name is checked against D. C. Laycock, *The Complete Enochian
+Dictionary* (revised edition 1994), and cited by page. Where Laycock differs from the app's sources (Butmono's planet;
+the compass points of eight zodiac Kings), the button says so and the app keeps Peterson and James.
 
 Valid dates: 1850–2149, the range of DE440s.

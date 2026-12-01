@@ -18,6 +18,7 @@ from skyfield import almanac
 
 import enochian_layer as el
 import enochian_script
+import glossary as gl
 import ritual_calendar as rc
 import theme
 import workings as W
@@ -179,6 +180,8 @@ def render_today(ctx):
             f"<div class='rc-src'>{esc(g['day_basis'][:220])}… ({esc(g['cites'])})</div>"
             + W.read_line(W.WORKINGS['king_day']['links'] + ['hm5'], 'Read the working'))
     st.html(card(f"The Heptarchic day · {m:%A %d %B %Y}, {m:%H:%M}", body))
+    gl.chips(['hept_day', 'king_prince', 'realm'] + (['lmt'] if h.fallback or not h.convention.startswith('sunrise')
+                                                     else []), 'td', names_too=[h.king, h.prince])
 
     # --- the six watches
     now_n = h.watch_at(m)
@@ -198,6 +201,8 @@ def render_today(ctx):
            "changes with the season. Upper line: Dee's letters (one angel per letter); lower line: James's names.</div>"
            + W.read_line(W.WORKINGS['watch_ministers']['links']))
     st.html(card('The six watches · ministers of each part', wb))
+    gl.chips(['watches', 'ministers', 'dee_james'] + (['whole_day_six'] if whole and whole['names_dee_letters'] else []),
+             'tw')
 
     # --- occasions in this Heptarchic day and coming
     here = occ_between(h.start, h.end)
@@ -211,6 +216,7 @@ def render_today(ctx):
         fb2 += "<div style='margin-top:.45rem'><b>Coming:</b></div>" + ''.join(
             f"<div>{chip(e, tz, True)}</div>" for e in nxt)
     st.html(card('Occasions (JPL DE440s times, your clock)', fb2))
+    gl.chips(['ingress', 'markers'], 'to')
 
     # --- Sun and Moon now
     t = rc.ts.from_datetime(m)
@@ -234,6 +240,7 @@ def render_today(ctx):
     sb += ("<div class='rc-src'>Constellations are geocentric here; the Chart page is topocentric (the Moon can "
            "differ near a boundary).</div>")
     st.html(card('Sun and Moon', sb))
+    gl.chips(['iau_zodiac', 'zodiac_kings', 'ophiuchus', 'off_zodiac'], 'sm', names_too=[zk] if zk else [])
 
 
 # ------------------------------------------------------------------------------------------------ Month
@@ -293,6 +300,7 @@ def render_month(ctx):
             "sunrise falls on that date (☉↑ = sunrise, when the day and its first watch begin), and every occasion "
             "with its local clock time: ☉☽☿♀♂♃♄→ an entry into an IAU constellation (with its zodiac King), "
             "🌑🌓🌕🌗 Moon phases, 🌒🌘 eclipses. Hover over an occasion for details.</div>")
+    gl.chips(['hept_day', 'king_prince', 'ingress', 'zodiac_kings', 'ophiuchus', 'markers'], 'mo')
 
 
 # ------------------------------------------------------------------------------------------------ Year
@@ -321,6 +329,8 @@ def render_year(ctx):
                "B1875 frame. Checked against JPL Horizons' constellation for 2026: the Sun's entries agree to within about "
                "30 seconds; Mercury, Venus and Mars to within 35 seconds; slow Saturn to about 5 minutes (under 1 "
                "arcsecond of its motion).")
+    gl.chips(['iau_zodiac', 'ingress', 'ophiuchus', 'zodiac_kings', 'tribe_face'], 'yr',
+             names_too=[r['Zodiac King'] for r in rows])
     ecl = [e for e in evs if e['kind'] == 'eclipse']
     st.subheader('Eclipses')
     if ecl:
@@ -338,6 +348,7 @@ def render_year(ctx):
                    "above your horizon at greatest eclipse.")
     else:
         st.caption('No eclipse this year.')
+    gl.chips(['markers'], 'ye')
     st.subheader('Month by month')
     cols = st.columns(3)
     for mo in range(1, 13):
@@ -372,6 +383,7 @@ def render_watches(ctx):
     st.html(f"<div class='rc-muted'>Start of each of the six parts at {esc(ctx['place'])} ({esc(tz_label(ctx))}). "
             f"Sunrise from JPL DE440s for your latitude, longitude and elevation.</div>"
             f"<div class='rc-scroll'><table class='rc-times'>{head}{''.join(rows)}</table></div>")
+    gl.chips(['watches', 'hept_day', 'lmt'], 'wt')
     wd = st.selectbox('Ministers of', el.WEEKDAYS, index=el.WEEKDAYS.index(hday_at(ctx, m).weekday)
                       if range_ok(m.date()) else 0, key='rc_w_day')
     trs = ''.join(f"<tr><td>Part {n}</td><td>{ministers_html(wd, n)}</td></tr>" for n in range(1, 7))
@@ -381,6 +393,7 @@ def render_watches(ctx):
     g = el.BY_DAY.loc[wd]
     st.html(card(f"The ministers of {esc(wd)}: King {esc(g['king'])}, Prince {esc(g['prince'])}",
                  f"<table class='rc-times'>{trs}</table>" + W.card_html('watch_ministers')))
+    gl.chips(['ministers', 'dee_james', 'whole_day_six', 'king_prince'], 'wm', names_too=[g['king'], g['prince']])
 
 
 # ------------------------------------------------------------------------------------------------ Workings
@@ -393,6 +406,8 @@ def render_workings(ctx):
                  "<span class='rc-tag'>marker</span> astronomical moment with no rule in the sources.</p>"
                  f"<div class='rc-note'><b>Source variance.</b> {esc(W.VARIANCE)}</div>"))
     st.html(card('The workings', ''.join(W.card_html(k) for k in W.WORKINGS)))
+    gl.chips(['heptarchy', 'king_prince', 'watches', 'whole_day_six', 'ensign', 'holy_table', 'liber_scientiae',
+              'zodiac_kings', 'markers'], 'wk')
     st.html(card('All texts', '<div>' + '</div><div>'.join(W.link_html(k) for k in W.LINKS) + '</div>'))
 
 
@@ -445,6 +460,7 @@ def render_occasions(ctx):
     df = pd.DataFrame(rows)
     st.caption(f"{len(df)} occasions in {y} · {ctx['place']} · local times in {tz_label(ctx)} · NASA JPL DE440s")
     table(df)
+    gl.chips(['ingress', 'zodiac_kings', 'ophiuchus', 'off_zodiac', 'markers'], 'oc')
     b1, b2 = st.columns(2)
     b1.download_button('Add to my calendar (.ics)', ics(evs), file_name=f'enochian_ritual_calendar_{y}.ics',
                        mime='text/calendar', width='stretch', on_click='ignore')
@@ -482,6 +498,12 @@ def render_about(ctx):
         "**Enochian letters.** The 'Enochian script' switch uses the font Oracle Enochian, made from the drawings "
         "'Enochian - <letter>.svg' by Лорд Алекс (Wikimedia Commons, CC BY-SA 4.0). The font is therefore CC BY-SA 4.0: "
         "see assets/fonts/OracleEnochian-LICENSE.txt. The letter forms follow Dee's table of 6 May 1583 (Sloane MS "
-        "3188, f. 104).")
+        "3188, f. 104).\n\n"
+        "**Glossary.** The tap-to-explain buttons (ⓘ) and the glossary below check every angelic name against D. C. "
+        "Laycock, *The Complete Enochian Dictionary* (revised edition 1994; Weiser 2001), cited by page. The "
+        "explanations are the app's own words. Where Laycock differs from Peterson or James (Butmono's planet; the "
+        "compass points of eight zodiac Kings), the button says so and the app keeps Peterson and James.")
+    st.subheader('Glossary')
+    gl.full_list()
     st.subheader('Sources and certainty')
     table(pd.read_csv('uncertainty_log.csv', encoding='utf-8'))

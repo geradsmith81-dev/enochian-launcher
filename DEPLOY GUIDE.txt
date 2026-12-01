@@ -95,7 +95,10 @@ Full steps are in the launcher's README.md.
 NOTES
 -----
 - On the website your profile (name, picture, birth details) is kept only while the
-  browser tab is open; it is not saved on the server. The desktop app on your own
+  browser tab is open, unless you tick "Remember me on this device" (in Edit profile,
+  or the button under it in the sidebar). Then it is kept in that browser on that
+  phone or computer, and comes back after the app has been rebooted. It is never saved
+  on the server. "Forget me on this device" removes it. The desktop app on your own
   computer keeps it in %LOCALAPPDATA%\SiderealEnochianChart\profile, outside the app
   folder, so it is never uploaded.
 - The NASA file "de440s.bsp" is deliberately not in the zip: it is larger than GitHub's

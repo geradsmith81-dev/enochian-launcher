@@ -7,8 +7,11 @@ Where it is kept
     It never leaves the computer. Only the person at this computer reads or changes it: when the app is shared
     on the local network, visitors from other devices get a profile that lasts only while their tab is open.
     Older versions kept it in the folder profile/ inside the app; the launcher moves that folder once.
-  * Online (Streamlit Community Cloud) or any other start: only while the app is open in that browser tab.
-    Nothing is written to the server's disk, which every visitor shares.
+  * Online (Streamlit Community Cloud) or any other start: only while the app is open in that browser tab,
+    unless the visitor ticks "Remember me on this device". Then the profile is also kept in that browser's own
+    storage (localStorage, on the visitor's phone, tablet or computer) and filled in again next time, also after the
+    app has been rebooted. Nothing is ever written to the server's disk, which every visitor shares.
+    "Forget me on this device" (or "Delete my profile") deletes the stored copy.
 
 Where you live
   Typed as a town (place search), or found with "Use my location": the browser asks the device for its position
@@ -18,17 +21,32 @@ Where you live
 import base64
 import calendar
 import datetime as dt
+import hashlib
 import html
 import io
 import json
 import os
 import re
 import shutil
+import uuid
 
 import streamlit as st
 from PIL import Image, ImageOps
 
 import places
+import inspect
+
+
+# Month lists open without the phone or tablet keyboard (user request, Dec 2026): filter_mode=None turns typing off in
+# the box, so the keyboard stays closed and the whole list can be scrolled. (Streamlit makes only lists of up to 10
+# items keyboard-free by itself.) An older Streamlit without filter_mode gets an ordinary box.
+_NO_TYPING = {'filter_mode': None} if 'filter_mode' in inspect.signature(st.selectbox).parameters else {}
+
+
+def month_box(where, *args, **kwargs):
+    """where.selectbox(...) without typing, for month lists."""
+    return where.selectbox(*args, **kwargs, **_NO_TYPING)
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.environ.get('ENOCHIAN_PROFILE_DIR') or os.path.join(HERE, 'profile')
@@ -118,6 +136,177 @@ def delete():
     st.session_state[KEY] = dict(name='', avatar=None, birth=None, home=None)
     if _local() and os.path.isdir(DIR):
         shutil.rmtree(DIR, ignore_errors=True)
+    set_remember(False)                                  # online: also delete the copy kept in this browser
+
+
+# ---------------- "Remember me on this device" (online only) ----------------
+# User request (Nov 2026): the profile can be kept on the visitor's own phone, tablet or computer, so it is there
+# again after the app has been rebooted or the tab closed. Ported from the Sidereal Oracle (profile only: this app has
+# no friends list). The browser's own storage (localStorage) holds one JSON text: the profile, with the picture as a
+# small JPEG. A tiny component (st.components.v2: JavaScript running in the visitor's browser) reads it once per
+# session and writes it whenever the profile changes. It is opt-in, and the server keeps nothing.
+DEVICE_FORMAT = 'sidereal-enochian-device'
+DEVICE_MAX_CHARS = 2_000_000          # browsers allow about 5 MB per site
+REMEMBER = '_dev_remember'            # True: keep this browser's stored copy up to date
+_STORE_JS = """
+export default function (component) {
+  const { data, setStateValue } = component;
+  const KEY = "sidereal-enochian-profile-v1";
+  const g = (window.__siderealEnochianStore = window.__siderealEnochianStore || {});
+  const d = data || {};
+  let ls = null;
+  try { ls = window.localStorage; ls.setItem("__se_test", "1"); ls.removeItem("__se_test"); } catch (e) { ls = null; }
+  if (d.op === "load") {
+    if (g.loadedFor === d.sid) { return; }
+    g.loadedFor = d.sid;
+    let v = null;
+    try { v = ls ? ls.getItem(KEY) : null; } catch (e) { v = null; }
+    setStateValue("stored", JSON.stringify({ sid: d.sid, ok: !!ls, value: v }));
+  } else if (d.op === "save" || d.op === "forget") {
+    let ok = true;
+    if (g.lastNonce !== d.nonce) {
+      try { if (d.op === "save") { ls.setItem(KEY, d.payload); } else { ls.removeItem(KEY); } }
+      catch (e) { ok = false; }
+      g.lastNonce = d.nonce;
+      g.lastOk = ok;
+    } else {
+      ok = g.lastOk;
+    }
+    setStateValue("saved", JSON.stringify({ nonce: d.nonce, ok: ok }));
+  }
+}
+"""
+_store = None
+try:                                  # registered always: on the desktop it serves visitors from other devices
+    _store = st.components.v2.component('enochian_device_store', js=_STORE_JS, isolate_styles=False)
+except Exception:                     # an older Streamlit without st.components.v2: the feature is simply not offered
+    _store = None
+
+_jpeg_cache = {}
+
+
+def _jpeg_b64(png):
+    """Profile picture (PNG bytes) -> small JPEG as base64 text, for the browser's storage."""
+    if not png:
+        return None
+    h = hashlib.sha1(png).hexdigest()
+    if h not in _jpeg_cache:
+        im = Image.open(io.BytesIO(png)).convert('RGB')
+        out = io.BytesIO()
+        im.save(out, format='JPEG', quality=85, optimize=True)
+        if len(_jpeg_cache) > 50:
+            _jpeg_cache.clear()
+        _jpeg_cache[h] = base64.b64encode(out.getvalue()).decode()
+    return _jpeg_cache[h]
+
+
+def _picture_from_store(b64):
+    try:
+        return to_avatar(base64.b64decode(b64)) if b64 else None
+    except Exception:
+        return None                   # a damaged picture is dropped; the rest is still used
+
+
+def device_payload():
+    """The text kept in the browser: the profile (name, picture, birth details, where you live)."""
+    p = get()
+    return json.dumps({'format': DEVICE_FORMAT, 'version': 1,
+                       'profile': {'name': p['name'], 'birth': p['birth'], 'home': p.get('home'),
+                                   'picture_jpeg_base64': _jpeg_b64(p['avatar'])}},
+                      ensure_ascii=False, separators=(',', ':'))
+
+
+def parse_device(text):
+    """Text from the browser's storage -> profile dict, or None if it is not usable."""
+    try:
+        if not text or len(text) > DEVICE_MAX_CHARS:
+            return None
+        d = json.loads(text)
+        if not isinstance(d, dict) or d.get('format') != DEVICE_FORMAT:
+            return None
+        p = d.get('profile') or {}
+        return dict(name=clean_name(p.get('name')), avatar=_picture_from_store(p.get('picture_jpeg_base64')),
+                    birth=_valid_birth(p.get('birth')), home=_valid_home(p.get('home')))
+    except Exception:
+        return None
+
+
+def device_available():
+    """True when "Remember me on this device" can be offered (online, and the browser allows storage)."""
+    ss = st.session_state
+    return _store is not None and bool(ss.get('_dev_loaded')) and bool(ss.get('_dev_ok'))
+
+
+def remembered():
+    return bool(st.session_state.get(REMEMBER))
+
+
+def set_remember(on):
+    """Tick or untick "Remember me on this device". Unticking deletes the browser's stored copy."""
+    ss = st.session_state
+    if on and not ss.get(REMEMBER):
+        ss[REMEMBER] = True
+        ss.pop('_dev_sent', None)                        # write the current profile at the next run
+    elif not on and ss.get(REMEMBER):
+        ss[REMEMBER] = False
+        ss['_dev_forget'] = uuid.uuid4().hex[:12]        # delete the stored copy at the next run
+
+
+def _apply_loaded(prof):
+    ss = st.session_state
+    cur = get()
+    if cur['name'] or cur['avatar'] or cur['birth'] or cur['home']:
+        return                                           # the visitor already typed a profile: keep that
+    ss[KEY] = prof
+    for k in ('chart_search', 'chart_mode'):             # the chart opens again at "Now, where I live"
+        ss.pop(k, None)
+
+
+def device_sync():
+    """Run once at the top of every run (online only): read the browser's stored copy once per session, and write
+    it again whenever the profile has changed. Mounted inside a hidden container."""
+    if _store is None or _local():        # at this computer the profile is kept on disk instead
+        return
+    ss = st.session_state
+    sid = ss.setdefault('_dev_sid', uuid.uuid4().hex)
+    if not ss.get('_dev_loaded'):
+        cmd = {'op': 'load', 'sid': sid}
+    elif ss.get('_dev_forget'):
+        cmd = {'op': 'forget', 'nonce': ss['_dev_forget']}
+    elif ss.get(REMEMBER):
+        text = device_payload()
+        nonce = hashlib.sha1(text.encode('utf-8')).hexdigest()[:16]
+        cmd = {'op': 'idle'} if ss.get('_dev_sent') == nonce else {'op': 'save', 'nonce': nonce, 'payload': text}
+    else:
+        cmd = {'op': 'idle'}
+    with st.container(key='enochian_device_box'):
+        st.markdown('<style>.st-key-enochian_device_box{display:none !important;}</style>', unsafe_allow_html=True)
+        try:
+            res = _store(key='enochian_device_store', data=cmd,
+                         on_stored_change=lambda: None, on_saved_change=lambda: None)
+        except Exception:
+            return
+    try:
+        get_ = res.get if hasattr(res, 'get') else (lambda k, d=None: getattr(res, k, d))
+        stored = json.loads(get_('stored') or 'null')
+        saved = json.loads(get_('saved') or 'null')
+    except Exception:
+        stored = saved = None
+    if not ss.get('_dev_loaded') and isinstance(stored, dict) and stored.get('sid') == sid:
+        ss['_dev_loaded'] = True
+        ss['_dev_ok'] = bool(stored.get('ok'))
+        got = parse_device(stored.get('value'))
+        if got:
+            ss[REMEMBER] = True
+            _apply_loaded(got)
+            ss['_dev_sent'] = hashlib.sha1(device_payload().encode('utf-8')).hexdigest()[:16]
+    if isinstance(saved, dict) and saved.get('nonce') == cmd.get('nonce'):
+        if cmd['op'] == 'forget':
+            ss.pop('_dev_forget', None)
+            ss.pop('_dev_sent', None)
+        else:
+            ss['_dev_sent'] = cmd['nonce']
+            ss['_dev_save_failed'] = not saved.get('ok', True)
 
 
 # ---------------- validation ----------------
@@ -325,7 +514,7 @@ def _start_edit():
 def _date_inputs(prefix, default):
     c1, c2, c3 = st.columns([1.3, 1.4, 1])
     y = c1.number_input('Year', 1850, 2149, default.year, 1, key=prefix + '_y')
-    m = c2.selectbox('Month', range(1, 13), index=default.month - 1, format_func=lambda k: calendar.month_abbr[k],
+    m = month_box(c2, 'Month', range(1, 13), index=default.month - 1, format_func=lambda k: calendar.month_abbr[k],
                      key=prefix + '_m')
     nd = calendar.monthrange(int(y), int(m))[1]
     if st.session_state.get(prefix + '_d', 1) > nd:
@@ -464,20 +653,32 @@ def edit_form():
                    f"time zone {hh['tz']}")
 
     local = _local()
+    remember = None
     if local:
         st.caption('Your profile is saved on this computer, in your user data folder '
                    '(%LOCALAPPDATA%\\SiderealEnochianChart\\profile), and never leaves it.')
+    elif device_available():
+        remember = st.checkbox('Remember me on this device', value=remembered(), key='pf_remember',
+                               help='Keeps your profile in this browser, on this phone, tablet or computer only, so it '
+                                    'is here next time you open the app, also after the app has been restarted. '
+                                    'Nothing is stored on the server.')
+        st.caption('Ticked: your profile is kept in this browser on this device, and nowhere else. Do not tick it on '
+                   'a shared or borrowed device. Not ticked: it is kept only while the app is open in this tab.')
     else:
-        st.caption('Your profile is kept only while the app is open in this tab; nothing is stored on '
-                   'the server.')
+        st.caption('Online, your profile is kept only while the app is open in this tab; nothing is stored on the '
+                   'server.' + (' This browser does not allow the app to remember you (private browsing?).'
+                                if _store is not None and st.session_state.get('_dev_loaded') else ''))
     c1, c2, c3 = st.columns(3)
     saved = c1.button('Save', type='primary', width='stretch', disabled=bool(err), key='pf_save')
     if saved:
         save(name, show, birth if has_birth else None, home)
+        if remember is not None:
+            set_remember(remember)
     cancel = c2.button('Cancel', width='stretch', key='pf_cancel')
     wipe = c3.button('Delete my profile', width='stretch', key='pf_delete',
                      help='Removes your name, picture, birth details and home place'
-                          + (' and deletes the profile folder on this computer.' if local else '.'))
+                          + (' and deletes the profile folder on this computer.' if local else
+                             ', and the copy remembered on this device.'))
     if wipe:
         delete()
     return saved or cancel or wipe
@@ -507,4 +708,24 @@ def sidebar_card():
         if st.button(label, key='profile_btn', icon=':material/account_circle:', width='stretch'):
             _start_edit()
             edit_dialog()
+        if not _local() and device_available():
+            if remembered():
+                st.caption(':material/smartphone: Remembered on this device.'
+                           + (' **Could not save the latest changes: the browser\'s storage is full.**'
+                              if st.session_state.get('_dev_save_failed') else ''))
+                if st.button('Forget me on this device', key='forget_btn', icon=':material/delete:', width='stretch',
+                             help='Deletes your profile from this browser\'s storage. It stays on the screen until '
+                                  'you close the app.'):
+                    set_remember(False)
+                    st.toast('This device will no longer remember you.')
+                    st.rerun()
+            elif p['name'] or p['avatar'] or p['birth'] or p['home']:
+                if st.button('Remember me on this device', key='remember_btn', icon=':material/smartphone:',
+                             width='stretch',
+                             help='Keeps your profile in this browser on this device, so it is here next time, also '
+                                  'after the app has been restarted. Nothing is stored on the server. Not for shared '
+                                  'or borrowed devices.'):
+                    set_remember(True)
+                    st.toast('This device will remember you.')
+                    st.rerun()
         st.divider()

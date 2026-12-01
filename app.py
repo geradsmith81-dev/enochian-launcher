@@ -8,6 +8,19 @@ import datetime as dt
 import pandas as pd
 import streamlit as st
 import matplotlib
+import inspect
+
+
+# Month lists open without the phone or tablet keyboard (user request, Dec 2026): filter_mode=None turns typing off in
+# the box, so the keyboard stays closed and the whole list can be scrolled. (Streamlit makes only lists of up to 10
+# items keyboard-free by itself.) An older Streamlit without filter_mode gets an ordinary box.
+_NO_TYPING = {'filter_mode': None} if 'filter_mode' in inspect.signature(st.selectbox).parameters else {}
+
+
+def month_box(where, *args, **kwargs):
+    """where.selectbox(...) without typing, for month lists."""
+    return where.selectbox(*args, **kwargs, **_NO_TYPING)
+
 matplotlib.use('Agg')
 
 import sidereal_engine as se
@@ -24,6 +37,7 @@ from PIL import Image
 import enochian_script
 import ritual_calendar as rc
 import calendar_pages as cp
+import glossary as gl
 
 _ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'sidereal_enochian_icon.ico')
 st.set_page_config(page_title='Sidereal chart · Enochian reading', layout='wide',
@@ -37,6 +51,7 @@ st.markdown(cp.css(), unsafe_allow_html=True)
 enochian_script.install_pyplot()           # the chart wheel is re-lettered too
 if enochian_script.on():
     st.markdown(enochian_script.css(), unsafe_allow_html=True)
+gl.new_page()                              # tap-to-explain: each term once per page
 
 
 
@@ -122,6 +137,7 @@ def run(utc, lat, lon, elev, convention):
 
 # ---------------- inputs ----------------
 enochian_script.switch()       # first in the sidebar, always in English, so it is easy to find and switch back
+user_profile.device_sync()     # online: fill the profile in again from this device ("Remember me on this device")
 user_profile.sidebar_card()
 prof = user_profile.get()
 home, birth = prof.get('home'), prof.get('birth')
@@ -162,7 +178,7 @@ with st.sidebar:
         yc, mc_, dc = st.columns([1.3, 1.4, 1])
         year = yc.number_input('Year', min_value=1850, max_value=2149, value=today.year, step=1,
                                help='Type any year from 1850 to 2149 (range of the NASA JPL DE440s data).')
-        month = mc_.selectbox('Month', range(1, 13), index=today.month - 1, format_func=lambda m: calendar.month_abbr[m])
+        month = month_box(mc_, 'Month', range(1, 13), index=today.month - 1, format_func=lambda m: calendar.month_abbr[m])
         ndays = calendar.monthrange(int(year), int(month))[1]
         if st.session_state.get('day_value', today.day) > ndays:          # e.g. 31 Jan -> Feb keeps the last day
             st.session_state['day_value'] = ndays
@@ -271,12 +287,15 @@ with right:
                    f"{summary['next_day_start_utc']} UTC · {summary['convention']}")
     else:
         st.caption(summary['convention'])
+    gl.chips(['hept_day', 'king_prince', 'realm'] + ([] if summary.get('day_start_utc') else ['lmt']), 'hd',
+             names_too=[summary['day_king'], summary['day_prince']])
     st.markdown(f"**Part {summary['part_of_day']} of 6 of the day — ministers**")
     if m['part'] and m['part']['names_dee_letters']:
         st.markdown(f"Dee's letters: `{m['part']['names_dee_letters']}`")
         st.markdown(f"James's names: {m['part']['names_james_rotation']}")
     if m['whole_day']:
         st.markdown(f"Whole-day six (Peterson): `{m['whole_day']['names_dee_letters']}`")
+    gl.chips(['watches', 'ministers', 'dee_james'] + (['whole_day_six'] if m['whole_day'] else []), 'mn')
 
     st.subheader('Part of the Earth (this location)')
     pe = summary['part_of_the_earth']
@@ -285,6 +304,8 @@ with right:
             st.markdown(f"**{p['angel']}** — {p['country']} ({p['modern_identification']}) · Aethyr **{p['aire']}** · "
                         f"{p['ministers']} ministers · King {p['zodiac_king']} ({p['sign']}) · tribe {p['tribe']} · face {p['quarter']}")
     st.caption(pe['status'])
+    gl.chips(['parts_earth', 'liber_scientiae', 'aethyr', 'tribe_face'], 'pe',
+             names_too=[x for p in pe['parts'] for x in (p['angel'], p['aire'], p['zodiac_king'])])
 
 fc = forecast.build(summary, tab)
 
@@ -319,6 +340,8 @@ show = tab.rename(columns={'body': 'Body', 'ecl_lon': 'Ecl. long. (°)', 'iau_co
 cols = [c for c in ['Body', 'Ecl. long. (°)', 'IAU constellation', 'Above horizon', 'Heptarchic King', 'Prince',
                     'Planet (Dee table)', 'Zodiac King', 'Tribe', 'Face'] if c in show]
 enochian_script.table(show[cols])
+gl.chips(['iau_zodiac', 'ophiuchus', 'off_zodiac', 'topocentric', 'asc_mc', 'zodiac_kings', 'enochian_letters'], 'bd',
+         names_too=list(dict.fromkeys(x for x in tab.get('zodiac_king', []) if isinstance(x, str) and x)))
 
 with st.expander('Sources and certainty'):
     st.markdown('Each statement is tagged **sourced**, **inferred**, or **app design rule**. '

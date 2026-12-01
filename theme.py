@@ -45,6 +45,11 @@ def css(bg_path='assets/background.jpg'):
        the browser toolbar, the iPad home bar or Streamlit's 'Manage app' badge */
     @media (pointer: coarse), (max-width: 1100px) {{
         .block-container {{ padding-bottom: calc(10rem + env(safe-area-inset-bottom, 0px)) !important; }} }}
+    /* phones and tablets (user request, Dec 2026): more room at the top, so the row of page choices (Chart, Today,
+       Month ...) is not hidden behind the browser's address bar and Streamlit's menu button, which float over the
+       top of the page; the notch / status bar of a home-screen launch is added on top */
+    @media (pointer: coarse), (max-width: 1100px) {{
+        .block-container {{ padding-top: calc(6rem + env(safe-area-inset-top, 0px)) !important; }} }}
     h1, h2, h3 {{ font-family: Georgia, 'Palatino Linotype', 'Book Antiqua', serif !important;
         color: {p['glow']} !important; letter-spacing: 0.01em; }}
     h1 {{ text-shadow: 0 0 18px {p['aurora']}55; }}

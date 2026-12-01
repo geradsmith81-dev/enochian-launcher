@@ -16,8 +16,11 @@ system**, with a **ritual calendar** of the Heptarchic workings, modelled on the
   (with local visibility), all timed with JPL DE440s. Each working links to Peterson's editions of Dee's texts on
   esotericarchives.com, and no ritual text is copied. A year can be saved as an **.ics** calendar file.
 - **Enochian script:** a sidebar switch spells the screen in Dee's Enochian letters (the words stay English).
+- **Tap-to-explain glossary:** small (i) buttons beside each part of the screen explain Dee's terms and every angelic
+  name shown (Kings, Princes, zodiac Kings, Governors, Aethyrs, letters), each name checked against Laycock's
+  *Complete Enochian Dictionary* and cited by page. The full glossary is on the About page.
 - Place search over about 170,000 GeoNames places, with automatic historical time zones, and an optional profile
-  (kept for the browser session only on the web).
+  (on the web kept for the browser session, or in the visitor's own browser with "Remember me on this device").
 
 Dates run from **1850 to 2149**, the range of DE440s.
 
@@ -59,6 +62,9 @@ hashes (generated with `uv pip compile requirements.in --universal --python-vers
   (Wikimedia Commons), CC BY-SA 4.0, so the font is CC BY-SA 4.0 (see `assets/fonts/OracleEnochian-LICENSE.txt`).
 - Planetary data: NASA JPL DE440s via Skyfield. Places: GeoNames (CC BY 4.0). Time zones: IANA tz database.
   Dee's texts are linked (not copied) from Joseph H. Peterson's esotericarchives.com.
+- Glossary (`glossary.py`, `glossary_names.csv`): the explanations are the app's own words; each angelic name is
+  checked against D. C. Laycock, *The Complete Enochian Dictionary* (revised edition 1994; Weiser 2001) and cited
+  by page. No text is copied from the dictionary.
 
 ## Security and privacy
 
@@ -66,5 +72,5 @@ hashes (generated with `uv pip compile requirements.in --universal --python-vers
 - The desktop copy keeps its data and logs in `%LOCALAPPDATA%\SiderealEnochianChart`, checks its program files against `MANIFEST.sha256` at every start, and each release publishes SHA-256 checksums of its zips in `SHA256SUMS.txt`.
 - All components are pinned to exact versions and installed with `--require-hashes`.
 - The desktop-only code (`desktop.py`) does nothing on a hosted copy: no Quit button is shown there.
-- The profile (name, picture, birth details, home place) is kept only for the browser session on a hosted copy; nothing is written to the server. The desktop copy saves it under `%LOCALAPPDATA%\SiderealEnochianChart\profile`, and only for the person at the computer: visitors over a shared network connection get a session-only profile.
+- The profile (name, picture, birth details, home place) is kept only for the browser session on a hosted copy, unless the visitor ticks "Remember me on this device": then it is also kept in that browser's own storage (localStorage, key `sidereal-enochian-profile-v1`, picture as a small JPEG) and filled in again after a reboot of the app. "Forget me on this device" or "Delete my profile" removes it. Nothing is written to the server. The desktop copy saves it under `%LOCALAPPDATA%\SiderealEnochianChart\profile`, and only for the person at the computer: visitors over a shared network connection get a session-only profile.
 - Text typed into the app (place labels, profile names) is HTML-escaped before it is shown; uploaded profile pictures are limited to 15 MB and 50 million pixels and are reduced to 256 x 256 pixels.
